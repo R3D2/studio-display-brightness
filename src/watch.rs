@@ -4,7 +4,8 @@
 //!
 //! Finding out which displays answer DDC probes every I²C bus and costs the
 //! best part of a second, so the set of displays is worked out once and kept.
-//! Reading a level over DDC is slow too, so a level once read is remembered.
+//! Reading a level over DDC is slow too, and stalls an NVIDIA GPU while it
+//! happens, so a level once read is remembered and never re-read on a timer.
 //! And a level this tool just set is written to a small file, so scrolling the
 //! wheel shows up at once rather than at the next hardware read.
 
@@ -21,13 +22,17 @@ use std::time::{Duration, Instant, SystemTime};
 /// compositor, no display traffic, so this can be brisk.
 const FOCUS_POLL: Duration = Duration::from_millis(250);
 
-/// How often to ask a display again, for changes made by something else — the
-/// buttons on the monitor, another tool.
+/// How often to ask a display that reads cheaply (the Studio Display, over USB)
+/// again, for changes made by something else — another tool, macOS on the
+/// other input.
 ///
-/// A DDC read is about a second and blocks this loop while it happens, so this
-/// is deliberately long: anything this tool does is published through the note
-/// file and seen within 250ms regardless. What this interval actually costs is
-/// how long a change made on the monitor's own buttons goes unnoticed.
+/// DDC displays are never re-read on a timer. A `getvcp` goes over the GPU's
+/// I²C, and on NVIDIA that stalls the driver: one bar per monitor meant three
+/// watchers each re-reading the ASUS every minute, which froze a fullscreen
+/// game for ~300ms like clockwork. A DDC level is read once, then kept current
+/// through the note file, which everything this tool sets goes through. The
+/// cost is that a change made on the monitor's own buttons shows up only after
+/// the next change made here.
 const REREAD: Duration = Duration::from_secs(60);
 
 /// How often to look for displays being plugged in or unplugged. This is the
@@ -115,7 +120,7 @@ pub fn run() -> Result<()> {
         {
             let stale = levels
                 .get(&display.connector)
-                .is_none_or(|(_, at)| at.elapsed() > REREAD);
+                .is_none_or(|(_, at)| display.reads_cheaply() && at.elapsed() > REREAD);
             if stale {
                 if let Ok(percent) = display.get() {
                     levels.insert(display.connector.clone(), (percent, Instant::now()));

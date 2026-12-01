@@ -25,7 +25,7 @@
 
             package = lib.mkOption {
               type = lib.types.package;
-              default = self.packages.${pkgs.system}.default;
+              default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
               description = "Which build to install.";
             };
 
@@ -89,7 +89,7 @@
 
             package = lib.mkOption {
               type = lib.types.package;
-              default = self.packages.${pkgs.system}.default;
+              default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
               description = "Which build to install.";
             };
 
@@ -188,8 +188,8 @@
       homeManagerModules.default = homeModule;
       homeManagerModules.studio-display-brightness = homeModule;
 
-      overlays.default = final: _prev: {
-        studio-display-brightness = self.packages.${final.system}.default;
+      overlays.default = _final: prev: {
+        studio-display-brightness = self.packages.${prev.stdenv.hostPlatform.system}.default;
       };
     }
     // flake-utils.lib.eachDefaultSystem (system:
